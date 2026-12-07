@@ -19,7 +19,7 @@ from PySide6.QtCore import QObject, Signal
 
 from csv2adif import VERSION
 
-REPO = "F4JCF/csv2adif"
+REPO = "F4JCF/CSV2ADIF"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 HEADERS = {"User-Agent": f"CSV2ADIF/{VERSION}", "Accept": "application/vnd.github+json"}

@@ -6,7 +6,7 @@ export d'un autre logiciel) en fichier **ADIF** (.adi), importable dans tous les
 
 ## Téléchargement
 
-👉 **[Dernière version : CSV2ADIF.exe](https://github.com/F4JCF/csv2adif/releases/latest/download/CSV2ADIF.exe)**
+👉 **[Dernière version : CSV2ADIF.exe](https://github.com/F4JCF/CSV2ADIF/releases/latest/download/CSV2ADIF.exe)**
 
 Un seul fichier, à double-cliquer : aucune installation. Au premier lancement, Windows peut afficher
 « Windows a protégé votre ordinateur » : cliquez sur *Informations complémentaires* puis *Exécuter quand même*.
