@@ -1,5 +1,7 @@
 # JCF CSV2ADIF
 
+*English: a Windows program that converts CSV logbooks into ADIF files — the interface is available in English (menu Language).*
+
 Logiciel Windows qui convertit un fichier **CSV** (tableau Excel ou LibreOffice, carnet de trafic saisi à la main,
 export d'un autre logiciel) en fichier **ADIF** (.adi), importable dans tous les logiciels de trafic radioamateur
 (JCFLog, Log4OM, QLog…) et sur LoTW, eQSL, Club Log ou QRZ.com.
@@ -28,6 +30,8 @@ Un fichier [`exemple.csv`](exemples/exemple.csv) permet d'essayer.
 4. **Valeurs fixes** ajoutées à chaque QSO (mon indicatif, mon locator, puissance, référence POTA/WWFF/SOTA…).
 5. **Aperçu coloré** : QSO prêts, à vérifier (orange), lignes ignorées (rouge) avec le numéro de ligne du CSV.
 6. **Enregistre l'ADIF 3.1.4**, avec ou sans accents (sans accents conseillé pour LoTW / eQSL).
+
+Le logiciel existe **en français et en anglais** (menu *Langue / Language*).
 
 Le logiciel se met à jour tout seul : au démarrage il signale une nouvelle version et propose de l'installer.
 

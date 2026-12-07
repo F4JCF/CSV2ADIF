@@ -147,3 +147,16 @@ def test_champ_libre_et_qsl():
     mp[7] = "APP_JCF_PERSO"
     q = core.convert(d, mp).qsos[0][1]
     assert q["QSL_SENT"] == "Y" and q["MY_SIG_INFO"] == "f-1234" and q["APP_JCF_PERSO"] == "x"
+
+
+def test_messages_en_anglais():
+    from csv2adif import i18n
+    d = core.read_csv(b"call,date,time\n,2026-12-07,2030\nF4JCF,2026-13-45,2030\n")
+    try:
+        i18n.set_lang("en")
+        r = core.convert(d, core.guess_mapping(d.headers))
+        assert r.errors == [(2, "callsign missing"), (3, "impossible date: “2026-13-45”")]
+        assert "CSV to ADIF conversion" in core.adif_text([])
+    finally:
+        i18n.set_lang("fr")
+    assert core.convert(d, core.guess_mapping(d.headers)).errors[0] == (2, "indicatif absent")

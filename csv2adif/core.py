@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
 from csv2adif import APP_NAME, PROGRAM_ID, VERSION
+from csv2adif.i18n import tr
 
 IGNORE = ""                 # colonne non convertie
 DATETIME = "DATE + HEURE"   # pseudo-champ : une colonne contenant à la fois la date et l'heure
@@ -368,14 +369,14 @@ def parse_date(s, order="auto"):
     except ValueError_:
         raise
     except ValueError:
-        raise ValueError_(f"date impossible : « {(s or '').strip()} »") from None
+        raise ValueError_(tr("date impossible : « {v} »", v=(s or "").strip())) from None
 
 
 def _parse_date(s, order="auto"):
     """Texte → date. Accepte 2026-12-07, 07/12/2026, 07.12.26, 20261207, 7 déc. 2026, nombre Excel…"""
     s = (s or "").strip()
     if not s:
-        raise ValueError_("date absente")
+        raise ValueError_(tr("date absente"))
     t = re.sub(r"\s+", " ", s)
     m = re.fullmatch(r"(\d{4})(\d{2})(\d{2})", t)
     if m:
@@ -399,14 +400,14 @@ def _parse_date(s, order="auto"):
         n = float(t.replace(",", "."))
         if 20000 < n < 80000:
             return date(1899, 12, 30) + timedelta(days=int(n))
-    raise ValueError_(f"date non reconnue : « {s} »")
+    raise ValueError_(tr("date non reconnue : « {v} »", v=s))
 
 
 def parse_time(s):
     """Texte → heure. Accepte 20:30, 20:30:15, 2030, 203015, 20h30, 8:30 PM, fraction Excel (0,8541)…"""
     s = (s or "").strip()
     if not s:
-        raise ValueError_("heure absente")
+        raise ValueError_(tr("heure absente"))
     t = s.lower().replace(" ", "")
     t = re.sub(r"(utc|z|tu|gmt)$", "", t)
     pm = am = False
@@ -425,7 +426,7 @@ def parse_time(s):
         sec = round(float(t.replace(",", ".")) * 86400)
         h, mi, se = sec // 3600 % 24, sec // 60 % 60, sec % 60
     else:
-        raise ValueError_(f"heure non reconnue : « {s} »")
+        raise ValueError_(tr("heure non reconnue : « {v} »", v=s))
     if pm and h < 12:
         h += 12
     if am and h == 12:
@@ -435,7 +436,7 @@ def parse_time(s):
     try:
         return time(h, mi, se)
     except ValueError:
-        raise ValueError_(f"heure impossible : « {s} »") from None
+        raise ValueError_(tr("heure impossible : « {v} »", v=s)) from None
 
 
 def parse_datetime(s, order="auto"):
@@ -443,7 +444,7 @@ def parse_datetime(s, order="auto"):
     Un décalage horaire écrit à la fin (« +01:00 ») est pris en compte : le résultat est en UTC."""
     s = (s or "").strip()
     if not s:
-        raise ValueError_("date absente")
+        raise ValueError_(tr("date absente"))
     t = re.sub(r"(?<=\d)T(?=\d)", " ", s).strip()
     offset = None
     m = re.search(r"(?<=\d)\s*(?:Z|UTC|GMT)?([+-])(\d{2}):?(\d{2})$", t) if re.search(r"\d[ :]\d", t) else None
@@ -463,7 +464,7 @@ def parse_datetime(s, order="auto"):
             d, tm = dt.date(), dt.time()
         return d, tm
     parse_date(t, order)
-    raise ValueError_(f"heure absente dans « {s} »")
+    raise ValueError_(tr("heure absente dans « {v} »", v=s))
 
 
 def parse_number(s):
@@ -485,17 +486,17 @@ def parse_freq(s, unit="auto"):
         return None
     m = re.fullmatch(r"([\d\s., ]+)\s*([kKmMgG]?[hH][zZ])?", raw)
     if not m:
-        raise ValueError_(f"fréquence non reconnue : « {raw} »")
+        raise ValueError_(tr("fréquence non reconnue : « {v} »", v=raw))
     try:
         v = parse_number(m[1])
     except ValueError:
-        raise ValueError_(f"fréquence non reconnue : « {raw} »") from None
+        raise ValueError_(tr("fréquence non reconnue : « {v} »", v=raw)) from None
     u = (m[2] or "").lower() or unit
     if u == "auto":
         u = "hz" if v >= 1_000_000 else "khz" if v >= 1000 and not band_of(v) else "mhz"
     v = {"hz": v / 1e6, "khz": v / 1e3, "ghz": v * 1e3}.get(u, v)
     if v <= 0:
-        raise ValueError_(f"fréquence impossible : « {raw} »")
+        raise ValueError_(tr("fréquence impossible : « {v} »", v=raw))
     return v
 
 
@@ -526,7 +527,7 @@ def parse_band(s):
             return t
         if m[2] in ("mhz", "khz"):
             return band_of(float(m[1]) / (1000 if m[2] == "khz" else 1))
-    raise ValueError_(f"bande non reconnue : « {s} »")
+    raise ValueError_(tr("bande non reconnue : « {v} »", v=s))
 
 
 def parse_mode(s, submode=None):
@@ -633,9 +634,9 @@ def convert_row(row, mapping, opts):
         if raw.get("TIME_ON"):
             t = parse_time(raw["TIME_ON"])
         if d is None:
-            raise ValueError_("date absente")
+            raise ValueError_(tr("date absente"))
         if t is None:
-            raise ValueError_("heure absente")
+            raise ValueError_(tr("heure absente"))
     except ValueError as e:
         errors.append(str(e))
     if d is not None and t is not None:
@@ -650,16 +651,16 @@ def convert_row(row, mapping, opts):
                 doff, toff = _to_utc(doff, toff, opts)
                 out["QSO_DATE_OFF"], out["TIME_OFF"] = doff.strftime("%Y%m%d"), toff.strftime("%H%M%S")
             except ValueError as e:
-                warn.append(f"heure de fin ignorée ({e})")
+                warn.append(tr("heure de fin ignorée ({v})", v=e))
         elif raw.get("QSO_DATE_OFF"):
-            warn.append("date de fin ignorée (heure de fin absente)")
+            warn.append(tr("date de fin ignorée (heure de fin absente)"))
 
     # --- indicatif ---
     call = clean_call(raw.get("CALL"))
     if not call:
-        errors.append("indicatif absent")
+        errors.append(tr("indicatif absent"))
     elif not re.fullmatch(r"[A-Z0-9/]+", call) or not re.search(r"\d", call):
-        warn.append(f"indicatif inhabituel : {call}")
+        warn.append(tr("indicatif inhabituel : {v}", v=call))
     if call:
         out["CALL"] = call
 
@@ -684,11 +685,11 @@ def convert_row(row, mapping, opts):
             if b and bk not in out:
                 out[bk] = b
             elif not b:
-                warn.append(f"fréquence {format_freq(mhz)} MHz hors des bandes radioamateurs")
+                warn.append(tr("fréquence {v} MHz hors des bandes radioamateurs", v=format_freq(mhz)))
             elif out[bk] != b:
-                warn.append(f"bande {out[bk]} différente de la fréquence ({format_freq(mhz)} MHz → {b})")
+                warn.append(tr("bande {a} différente de la fréquence ({v} MHz → {b})", a=out[bk], v=format_freq(mhz), b=b))
     if "BAND" not in out and "FREQ" not in out:
-        warn.append("ni bande ni fréquence")
+        warn.append(tr("ni bande ni fréquence"))
 
     # --- mode ---
     mode, sub = parse_mode(raw.get("MODE"), (raw.get("SUBMODE") or "").upper() or None)
@@ -697,7 +698,7 @@ def convert_row(row, mapping, opts):
         if sub:
             out["SUBMODE"] = sub
     else:
-        warn.append("mode absent")
+        warn.append(tr("mode absent"))
 
     # --- reports ---
     for k in ("RST_SENT", "RST_RCVD"):
@@ -750,7 +751,7 @@ def convert(data, mapping, opts=None):
             q, w = convert_row(row, mapping, opts)
         except ValueError as e:
             if opts.keep_incomplete:
-                res.warnings.append((line, f"QSO incomplet gardé : {e}"))
+                res.warnings.append((line, tr("QSO incomplet gardé : {v}", v=e)))
                 q, w = _partial(row, mapping, opts), []
                 if q:
                     res.qsos.append((line, q))
@@ -799,9 +800,9 @@ def _field(name, value, ascii_only):
 def adif_text(qsos, opts=None, source_name=""):
     opts = opts or Options()
     now = datetime.now(timezone.utc)
-    head = f"{APP_NAME} {VERSION} - conversion CSV vers ADIF"
+    head = f"{APP_NAME} {VERSION} - " + tr("conversion CSV vers ADIF")
     if source_name:
-        head += f"\nFichier d'origine : {source_name}"
+        head += "\n" + tr("Fichier d'origine : {v}", v=source_name)
     lines = [ascii_text(head) if opts.ascii_only else head,
              f"{len(qsos)} QSO",
              " ".join([_field("ADIF_VER", "3.1.4", True), _field("CREATED_TIMESTAMP", now.strftime("%Y%m%d %H%M%S"), True),

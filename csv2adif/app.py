@@ -5,20 +5,22 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMainWindow,
                                QMessageBox, QProgressDialog, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
-from csv2adif import APP_NAME, VERSION, core, updater
+from csv2adif import APP_NAME, VERSION, core, i18n, updater
+from csv2adif.i18n import tr
 
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 ICON = HERE / "csv2adif" / "icon.png"
 BLUE = "#1f5fa8"
 
 STYLE = f"""
-QMainWindow, QDialog {{ background: #f3f6fa; }}
+QMainWindow, QDialog, QMessageBox {{ background: #f3f6fa; color: #1b1b1b; }}
+QMessageBox QLabel {{ color: #1b1b1b; }}
 QGroupBox {{ font-weight: bold; color: {BLUE}; border: 1px solid #c9d6e6; border-radius: 6px;
             margin-top: 10px; padding: 8px 6px 6px 6px; background: white; }}
 QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; }}
@@ -63,11 +65,11 @@ def field_combo(value="", allow_datetime=True, parent=None):
     cb = QComboBox(parent)
     cb.setEditable(True)
     cb.setInsertPolicy(QComboBox.NoInsert)
-    cb.addItem("— ne pas convertir —", core.IGNORE)
+    cb.addItem(tr("— ne pas convertir —"), core.IGNORE)
     for name, label in core.ADIF_FIELDS:
         if name == core.DATETIME and not allow_datetime:
             continue
-        cb.addItem(f"{name} — {label}", name)
+        cb.addItem(f"{name} — {tr(label)}", name)
     set_combo_field(cb, value)
     cb.lineEdit().setCursorPosition(0)
     return cb
@@ -90,7 +92,7 @@ def combo_field(cb):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, start_file=None):
+    def __init__(self, start_file=None, check_updates=True):
         super().__init__()
         self.cfg = Config()
         self.data = None
@@ -109,7 +111,7 @@ class MainWindow(QMainWindow):
         self.updater.checked.connect(self._on_checked)
         self.updater.progress.connect(self._on_progress)
         self.updater.downloaded.connect(self._on_downloaded)
-        if self.cfg.get("check_updates", True) and "--test-start" not in sys.argv:
+        if check_updates and self.cfg.get("check_updates", True) and "--test-start" not in sys.argv:
             QTimer.singleShot(2500, lambda: self.updater.check(False))
         if start_file:
             QTimer.singleShot(0, lambda: self.open_file(start_file))
@@ -117,22 +119,27 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ construction
     def _build(self):
         m = self.menuBar()
-        fm = m.addMenu("&Fichier")
-        a = QAction("Ouvrir un fichier CSV…", self, shortcut=QKeySequence.Open, triggered=self.choose_file)
+        fm = m.addMenu(tr("&Fichier"))
+        a = QAction(tr("Ouvrir un fichier CSV…"), self, shortcut=QKeySequence.Open, triggered=self.choose_file)
         fm.addAction(a)
-        self.act_save = QAction("Convertir et enregistrer l'ADIF…", self, shortcut=QKeySequence.Save,
+        self.act_save = QAction(tr("Convertir et enregistrer l'ADIF…"), self, shortcut=QKeySequence.Save,
                                 triggered=self.save_adif, enabled=False)
         fm.addAction(self.act_save)
         fm.addSeparator()
-        fm.addAction(QAction("Quitter", self, shortcut=QKeySequence.Quit, triggered=self.close))
-        hm = m.addMenu("&Aide")
-        hm.addAction(QAction("Mode d'emploi", self, shortcut=QKeySequence.HelpContents, triggered=self.show_help))
-        hm.addAction(QAction("Rechercher une mise à jour", self, triggered=lambda: self.updater.check(True)))
-        self.act_auto = QAction("Vérifier les mises à jour au démarrage", self, checkable=True,
+        fm.addAction(QAction(tr("Quitter"), self, shortcut=QKeySequence.Quit, triggered=self.close))
+        lm = m.addMenu(tr("&Langue") + (" / Language" if i18n.get_lang() == "fr" else " / Langue"))
+        for code, name in i18n.LANGS.items():
+            act = QAction(name, self, checkable=True, checked=(code == i18n.get_lang()))
+            act.triggered.connect(lambda _=False, c=code: self.change_language(c))
+            lm.addAction(act)
+        hm = m.addMenu(tr("&Aide"))
+        hm.addAction(QAction(tr("Mode d'emploi"), self, shortcut=QKeySequence.HelpContents, triggered=self.show_help))
+        hm.addAction(QAction(tr("Rechercher une mise à jour"), self, triggered=lambda: self.updater.check(True)))
+        self.act_auto = QAction(tr("Vérifier les mises à jour au démarrage"), self, checkable=True,
                                 checked=self.cfg.get("check_updates", True), toggled=self._toggle_auto)
         hm.addAction(self.act_auto)
         hm.addSeparator()
-        hm.addAction(QAction("À propos", self, triggered=self.about))
+        hm.addAction(QAction(tr("À propos"), self, triggered=self.about))
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -140,35 +147,35 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(8, 0, 8, 8)
 
         banner = QLabel(f"<span style='font-size:17pt;font-weight:bold'>JCF CSV2ADIF</span>"
-                        f"&nbsp;&nbsp;<span style='font-size:10pt'>Conversion de fichiers CSV en ADIF · "
-                        f"version {VERSION}</span>")
+                        "&nbsp;&nbsp;<span style='font-size:10pt'>" + tr("Conversion de fichiers CSV en ADIF · version {v}", v=VERSION)
+                        + "</span>")
         banner.setStyleSheet(f"background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {BLUE}, stop:1 #4f8fd8);"
                              "color: white; padding: 10px 14px; margin: 0 -8px 4px -8px;")
         root.addWidget(banner)
 
         # 1. Fichier
-        g1 = QGroupBox("1. Fichier CSV à convertir")
+        g1 = QGroupBox(tr("1. Fichier CSV à convertir"))
         l1 = QHBoxLayout(g1)
-        b = QPushButton("📂  Ouvrir un fichier CSV…")
+        b = QPushButton(tr("📂  Ouvrir un fichier CSV…"))
         b.clicked.connect(self.choose_file)
         l1.addWidget(b)
-        self.lbl_file = QLabel("<i>Aucun fichier — cliquez sur « Ouvrir » ou glissez un fichier CSV dans la "
-                               "fenêtre.</i>")
+        self.lbl_file = QLabel(tr("<i>Aucun fichier — cliquez sur « Ouvrir » ou glissez un fichier CSV dans la "
+                                  "fenêtre.</i>"))
         self.lbl_file.setTextInteractionFlags(Qt.TextSelectableByMouse)
         l1.addWidget(self.lbl_file, 1)
-        l1.addWidget(QLabel("Séparateur :"))
+        l1.addWidget(QLabel(tr("Séparateur :")))
         self.cb_delim = QComboBox()
         for label, d in (("Automatique", "auto"), ("Point-virgule ;", ";"), ("Virgule ,", ","),
                          ("Tabulation", "\t"), ("Barre |", "|")):
-            self.cb_delim.addItem(label, d)
+            self.cb_delim.addItem(tr(label), d)
         l1.addWidget(self.cb_delim)
-        l1.addWidget(QLabel("Encodage :"))
+        l1.addWidget(QLabel(tr("Encodage :")))
         self.cb_enc = QComboBox()
         for label, e in (("Automatique", "auto"), ("UTF-8", "utf-8"), ("Windows (ANSI)", "cp1252"),
                          ("ISO-8859-1", "latin-1")):
-            self.cb_enc.addItem(label, e)
+            self.cb_enc.addItem(tr(label), e)
         l1.addWidget(self.cb_enc)
-        self.chk_header = QCheckBox("1re ligne = titres des colonnes", checked=True)
+        self.chk_header = QCheckBox(tr("1re ligne = titres des colonnes"), checked=True)
         l1.addWidget(self.chk_header)
         for w in (self.cb_delim, self.cb_enc):
             w.currentIndexChanged.connect(self.reload)
@@ -179,10 +186,10 @@ class MainWindow(QMainWindow):
         top = QSplitter(Qt.Horizontal)
 
         # 2. Correspondance
-        g2 = QGroupBox("2. Correspondance des colonnes (proposée automatiquement, modifiable)")
+        g2 = QGroupBox(tr("2. Correspondance des colonnes (proposée automatiquement, modifiable)"))
         l2 = QVBoxLayout(g2)
         self.tbl_map = QTableWidget(0, 3)
-        self.tbl_map.setHorizontalHeaderLabels(["Colonne du CSV", "Exemple de contenu", "Champ ADIF"])
+        self.tbl_map.setHorizontalHeaderLabels([tr("Colonne du CSV"), tr("Exemple de contenu"), tr("Champ ADIF")])
         hh = self.tbl_map.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(1, QHeaderView.Stretch)
@@ -193,43 +200,43 @@ class MainWindow(QMainWindow):
         self.tbl_map.setSelectionMode(QAbstractItemView.NoSelection)
         l2.addWidget(self.tbl_map)
         hl = QHBoxLayout()
-        b = QPushButton("Proposer à nouveau")
-        b.setToolTip("Refaire la correspondance automatique d'après les titres des colonnes")
+        b = QPushButton(tr("Proposer à nouveau"))
+        b.setToolTip(tr("Refaire la correspondance automatique d'après les titres des colonnes"))
         b.clicked.connect(lambda: self._fill_mapping(core.guess_mapping(self.data.headers, self.data.rows))
                           if self.data else None)
         hl.addWidget(b)
         hl.addStretch(1)
-        hl.addWidget(QLabel("<small>Obligatoires : indicatif, date, heure. Conseillés : bande ou fréquence, "
-                            "mode.</small>"))
+        hl.addWidget(QLabel(tr("<small>Obligatoires : indicatif, date, heure. Conseillés : bande ou fréquence, "
+                               "mode.</small>")))
         l2.addLayout(hl)
         top.addWidget(g2)
 
         # 3. Réglages
-        g3 = QGroupBox("3. Réglages")
+        g3 = QGroupBox(tr("3. Réglages"))
         l3 = QVBoxLayout(g3)
         form = QFormLayout()
         self.cb_date = QComboBox()
         for k, v in core.DATE_ORDERS.items():
-            self.cb_date.addItem(v, k)
-        form.addRow("Format des dates :", self.cb_date)
+            self.cb_date.addItem(tr(v), k)
+        form.addRow(tr("Format des dates :"), self.cb_date)
         self.cb_tz = QComboBox()
-        self.cb_tz.addItem("UTC (heure TU)", False)
-        self.cb_tz.addItem("Heure locale française (convertie en UTC)", True)
-        form.addRow("Heures du fichier :", self.cb_tz)
+        self.cb_tz.addItem(tr("UTC (heure TU)"), False)
+        self.cb_tz.addItem(tr("Heure locale française (convertie en UTC)"), True)
+        form.addRow(tr("Heures du fichier :"), self.cb_tz)
         self.cb_freq = QComboBox()
         for k, v in core.FREQ_UNITS.items():
-            self.cb_freq.addItem(v, k)
-        form.addRow("Unité des fréquences :", self.cb_freq)
+            self.cb_freq.addItem(tr(v), k)
+        form.addRow(tr("Unité des fréquences :"), self.cb_freq)
         l3.addLayout(form)
-        self.chk_ascii = QCheckBox("Supprimer les accents (ADIF strict, conseillé pour LoTW / eQSL)", checked=True)
-        self.chk_rst = QCheckBox("Compléter les reports absents (59 en phonie, 599 en CW)")
-        self.chk_keep = QCheckBox("Garder aussi les QSO incomplets (sinon ils sont ignorés)")
+        self.chk_ascii = QCheckBox(tr("Supprimer les accents (ADIF strict, conseillé pour LoTW / eQSL)"), checked=True)
+        self.chk_rst = QCheckBox(tr("Compléter les reports absents (59 en phonie, 599 en CW)"))
+        self.chk_keep = QCheckBox(tr("Garder aussi les QSO incomplets (sinon ils sont ignorés)"))
         for c in (self.chk_ascii, self.chk_rst, self.chk_keep):
             l3.addWidget(c)
-        l3.addWidget(QLabel("<b>Valeurs fixes</b> <small>(ajoutées à chaque QSO quand la colonne est vide)"
-                            "</small>"))
+        l3.addWidget(QLabel(tr("<b>Valeurs fixes</b> <small>(ajoutées à chaque QSO quand la colonne est vide)"
+                               "</small>")))
         self.tbl_fixed = QTableWidget(0, 2)
-        self.tbl_fixed.setHorizontalHeaderLabels(["Champ ADIF", "Valeur"])
+        self.tbl_fixed.setHorizontalHeaderLabels([tr("Champ ADIF"), tr("Valeur")])
         self.tbl_fixed.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tbl_fixed.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.tbl_fixed.verticalHeader().setVisible(False)
@@ -237,10 +244,10 @@ class MainWindow(QMainWindow):
         self.tbl_fixed.itemChanged.connect(self.schedule)
         l3.addWidget(self.tbl_fixed, 1)
         hl = QHBoxLayout()
-        b = QPushButton("+ Ajouter")
+        b = QPushButton(tr("+ Ajouter"))
         b.clicked.connect(lambda: self._add_fixed("", ""))
         hl.addWidget(b)
-        b = QPushButton("− Retirer")
+        b = QPushButton(tr("− Retirer"))
         b.clicked.connect(self._remove_fixed)
         hl.addWidget(b)
         hl.addStretch(1)
@@ -254,10 +261,10 @@ class MainWindow(QMainWindow):
         split.addWidget(top)
 
         # 4. Aperçu
-        g4 = QGroupBox("4. Aperçu du résultat")
+        g4 = QGroupBox(tr("4. Aperçu du résultat"))
         l4 = QVBoxLayout(g4)
         self.tbl_prev = QTableWidget(0, len(PREVIEW_COLS) + 3)
-        self.tbl_prev.setHorizontalHeaderLabels(["Ligne", "État"] + PREVIEW_COLS + ["Remarques"])
+        self.tbl_prev.setHorizontalHeaderLabels([tr("Ligne"), tr("État")] + PREVIEW_COLS + [tr("Remarques")])
         self.tbl_prev.horizontalHeader().setStretchLastSection(True)
         self.tbl_prev.verticalHeader().setVisible(False)
         self.tbl_prev.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -272,7 +279,7 @@ class MainWindow(QMainWindow):
         self.lbl_sum = QLabel("")
         self.lbl_sum.setWordWrap(True)
         bottom.addWidget(self.lbl_sum, 1)
-        self.btn_save = QPushButton("💾  Convertir et enregistrer l'ADIF…", objectName="big", enabled=False)
+        self.btn_save = QPushButton(tr("💾  Convertir et enregistrer l'ADIF…"), objectName="big", enabled=False)
         self.btn_save.clicked.connect(self.save_adif)
         bottom.addWidget(self.btn_save)
         root.addLayout(bottom)
@@ -336,6 +343,21 @@ class MainWindow(QMainWindow):
             self.tbl_fixed.removeRow(r)
             self.schedule()
 
+    def change_language(self, lang):
+        """Change la langue et reconstruit la fenêtre (le fichier ouvert et les réglages sont conservés)."""
+        if lang == i18n.get_lang():
+            return
+        self._save_options()
+        self.cfg["lang"] = lang
+        self.cfg.save()
+        i18n.set_lang(lang)
+        w = MainWindow(self.path, check_updates=False)
+        w.setGeometry(self.geometry())
+        w.show()
+        QApplication.instance().main_window = w
+        self._closing_for_lang = True
+        self.close()
+
     def _toggle_auto(self, on):
         self.cfg["check_updates"] = on
         self.cfg.save()
@@ -352,8 +374,8 @@ class MainWindow(QMainWindow):
 
     def choose_file(self):
         start = self.cfg.get("last_dir", str(Path.home()))
-        p, _ = QFileDialog.getOpenFileName(self, "Ouvrir un fichier CSV", start,
-                                           "Fichiers CSV / texte (*.csv *.txt *.tsv);;Tous les fichiers (*)")
+        p, _ = QFileDialog.getOpenFileName(self, tr("Ouvrir un fichier CSV"), start,
+                                           tr("Fichiers CSV / texte (*.csv *.txt *.tsv);;Tous les fichiers (*)"))
         if p:
             self.open_file(p)
 
@@ -375,12 +397,13 @@ class MainWindow(QMainWindow):
                                       self.chk_header.isChecked())
         except Exception as e:  # noqa: BLE001
             self.data = None
-            QMessageBox.warning(self, APP_NAME, f"Impossible de lire le fichier :\n{e}")
+            QMessageBox.warning(self, APP_NAME, tr("Impossible de lire le fichier :\n{v}", v=e))
             return
         d = self.data
-        names = {";": "point-virgule", ",": "virgule", "\t": "tabulation", "|": "barre"}
-        self.lbl_file.setText(f"<b>{Path(self.path).name}</b> — {len(d.rows)} lignes, {len(d.headers)} colonnes "
-                              f"(séparateur : {names.get(d.delimiter, d.delimiter)}, encodage : {d.encoding})")
+        names = {";": tr("point-virgule"), ",": tr("virgule"), "\t": tr("tabulation"), "|": tr("barre")}
+        self.lbl_file.setText(tr("<b>{f}</b> — {n} lignes, {c} colonnes (séparateur : {d}, encodage : {e})",
+                                 f=Path(self.path).name, n=len(d.rows), c=len(d.headers),
+                                 d=names.get(d.delimiter, d.delimiter), e=d.encoding))
         saved = self.cfg.get("mappings", {}).get(self._signature())
         if old and old_headers == d.headers:
             mapping = old
@@ -432,7 +455,7 @@ class MainWindow(QMainWindow):
         t.setRowCount(0)
         t.setRowCount(min(len(rows), PREVIEW_MAX))
         colors = {"ok": None, "warn": QColor("#fff1d6"), "err": QColor("#fadbd8")}
-        status = {"ok": "✔ prêt", "warn": "⚠ à vérifier", "err": "✖ ignorée"}
+        status = {"ok": tr("✔ prêt"), "warn": tr("⚠ à vérifier"), "err": tr("✖ ignorée")}
         for i, (ln, st, q, msgs) in enumerate(rows[:PREVIEW_MAX]):
             vals = [str(ln), status[st]] + [q.get(c, "") for c in PREVIEW_COLS] + ["; ".join(msgs)]
             for c, v in enumerate(vals):
@@ -443,21 +466,21 @@ class MainWindow(QMainWindow):
         t.resizeColumnsToContents()
         t.setUpdatesEnabled(True)
         n, ne, nw = len(r.qsos), len(r.errors), len(warn)
-        missing = [f for f, ok in (("indicatif", "CALL" in mapping or "CALL" in opts.fixed),
+        missing = [tr(f) for f, ok in (("indicatif", "CALL" in mapping or "CALL" in opts.fixed),
                                    ("date", {"QSO_DATE", core.DATETIME} & set(mapping)),
                                    ("heure", {"TIME_ON", core.DATETIME} & set(mapping))) if not ok]
-        txt = f"<b style='color:#1d7a33'>{n} QSO prêts</b>"
+        txt = "<b style='color:#1d7a33'>" + tr("{n} QSO prêts", n=n) + "</b>"
         if nw:
-            txt += f" · <b style='color:#b06a00'>{nw} à vérifier</b>"
+            txt += " · <b style='color:#b06a00'>" + tr("{n} à vérifier", n=nw) + "</b>"
         if ne:
-            txt += f" · <b style='color:#b3261e'>{ne} lignes ignorées</b>"
+            txt += " · <b style='color:#b3261e'>" + tr("{n} lignes ignorées", n=ne) + "</b>"
         if r.empty:
-            txt += f" · {r.empty} lignes vides"
+            txt += " · " + tr("{n} lignes vides", n=r.empty)
         if len(rows) > PREVIEW_MAX:
-            txt += f" <small>(aperçu limité aux {PREVIEW_MAX} premières lignes)</small>"
+            txt += " <small>" + tr("(aperçu limité aux {n} premières lignes)", n=PREVIEW_MAX) + "</small>"
         if missing:
-            txt += (f"<br><b style='color:#b3261e'>Aucune colonne pour : {', '.join(missing)}</b> — "
-                    "choisissez le bon champ ADIF dans la liste (étape 2).")
+            txt += ("<br><b style='color:#b3261e'>" + tr("Aucune colonne pour : {v}", v=", ".join(missing)) + "</b> — "
+                    + tr("choisissez le bon champ ADIF dans la liste (étape 2)."))
         self.lbl_sum.setText(txt)
         self.btn_save.setEnabled(n > 0)
         self.act_save.setEnabled(n > 0)
@@ -471,14 +494,15 @@ class MainWindow(QMainWindow):
         r = self.result
         if r.errors:
             ans = QMessageBox.question(
-                self, APP_NAME, f"{len(r.errors)} ligne(s) ne peuvent pas être converties (voir les lignes en rouge "
-                f"dans l'aperçu) et seront ignorées.\n\nEnregistrer quand même les {len(r.qsos)} QSO ?")
+                self, APP_NAME, tr("{e} ligne(s) ne peuvent pas être converties (voir les lignes en rouge dans l'aperçu) "
+                                  "et seront ignorées.\n\nEnregistrer quand même les {n} QSO ?",
+                                  e=len(r.errors), n=len(r.qsos)))
             if ans != QMessageBox.Yes:
                 return
         src = Path(self.path)
         default = str(Path(self.cfg.get("save_dir", src.parent)) / (src.stem + ".adi"))
-        p, _ = QFileDialog.getSaveFileName(self, "Enregistrer le fichier ADIF", default,
-                                           "Fichier ADIF (*.adi);;Tous les fichiers (*)")
+        p, _ = QFileDialog.getSaveFileName(self, tr("Enregistrer le fichier ADIF"), default,
+                                           tr("Fichier ADIF (*.adi);;Tous les fichiers (*)"))
         if not p:
             return
         if not Path(p).suffix:
@@ -486,18 +510,18 @@ class MainWindow(QMainWindow):
         try:
             n = core.write_adif(p, r.qsos, self.options(), src.name)
         except OSError as e:
-            QMessageBox.critical(self, APP_NAME, f"Impossible d'enregistrer le fichier :\n{e}")
+            QMessageBox.critical(self, APP_NAME, tr("Impossible d'enregistrer le fichier :\n{v}", v=e))
             return
         self.cfg["save_dir"] = str(Path(p).parent)
         self._save_options()
         box = QMessageBox(self)
         box.setWindowTitle(APP_NAME)
         box.setIcon(QMessageBox.Information)
-        box.setText(f"<b>{n} QSO enregistrés</b> dans :<br>{p}")
+        box.setText(tr("<b>{n} QSO enregistrés</b> dans :<br>{p}", n=n, p=p))
         if r.warnings:
-            box.setInformativeText(f"{len({ln for ln, _ in r.warnings})} QSO portent une remarque (en orange dans "
-                                   "l'aperçu) : vérifiez-les dans votre logiciel de trafic.")
-        folder = box.addButton("Ouvrir le dossier", QMessageBox.ActionRole)
+            box.setInformativeText(tr("{n} QSO portent une remarque (en orange dans l'aperçu) : vérifiez-les dans "
+                                      "votre logiciel de trafic.", n=len({ln for ln, _ in r.warnings})))
+        folder = box.addButton(tr("Ouvrir le dossier"), QMessageBox.ActionRole)
         box.addButton(QMessageBox.Ok)
         box.exec()
         if box.clickedButton() is folder:
@@ -510,12 +534,12 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ aide
     def show_help(self):
         dlg = QDialog(self)
-        dlg.setWindowTitle(f"Mode d'emploi — {APP_NAME}")
+        dlg.setWindowTitle(tr("Mode d'emploi — {v}", v=APP_NAME))
         dlg.resize(760, 640)
         lay = QVBoxLayout(dlg)
         tb = QTextBrowser()
         tb.setOpenExternalLinks(True)
-        tb.setHtml(HELP_HTML)
+        tb.setHtml(HELP_HTML_EN if i18n.get_lang() == "en" else HELP_HTML)
         lay.addWidget(tb)
         bb = QDialogButtonBox(QDialogButtonBox.Close)
         bb.rejected.connect(dlg.reject)
@@ -525,38 +549,38 @@ class MainWindow(QMainWindow):
     def about(self):
         QMessageBox.about(self, APP_NAME,
                           f"<h3>{APP_NAME} {VERSION}</h3>"
-                          "<p>Conversion de fichiers CSV (tableur, carnet de trafic, export d'un autre logiciel) "
-                          "en fichiers ADIF 3.1.4.</p>"
-                          "<p>Réalisé pour F4JCF — logiciel libre sous licence GPL v3.</p>"
-                          f"<p><a href='https://github.com/{updater.REPO}'>github.com/{updater.REPO}</a></p>")
+                          + tr("<p>Conversion de fichiers CSV (tableur, carnet de trafic, export d'un autre "
+                               "logiciel) en fichiers ADIF 3.1.4.</p>")
+                          + tr("<p>Réalisé pour F4JCF — logiciel libre sous licence GPL v3.</p>")
+                          + f"<p><a href='https://github.com/{updater.REPO}'>github.com/{updater.REPO}</a></p>")
 
     # ------------------------------------------------------------------ mises à jour
     def _on_checked(self, info, manual):
         if isinstance(info, Exception):
             if manual:
-                QMessageBox.information(self, APP_NAME, f"Impossible de vérifier les mises à jour :\n{info}")
+                QMessageBox.information(self, APP_NAME, tr("Impossible de vérifier les mises à jour :\n{v}", v=info))
             return
         if not updater.is_newer(info["version"]):
             if manual:
-                QMessageBox.information(self, APP_NAME, f"Vous avez la dernière version ({VERSION}).")
+                QMessageBox.information(self, APP_NAME, tr("Vous avez la dernière version ({v}).", v=VERSION))
             return
         box = QMessageBox(self)
-        box.setWindowTitle("Mise à jour disponible")
+        box.setWindowTitle(tr("Mise à jour disponible"))
         box.setIcon(QMessageBox.Information)
-        box.setText(f"<b>{APP_NAME} {info['version']}</b> est disponible (vous avez la version {VERSION}).")
+        box.setText(tr("<b>{a} {v}</b> est disponible (vous avez la version {c}).", a=APP_NAME, v=info["version"], c=VERSION))
         box.setDetailedText(info.get("notes") or "")
         box.setInformativeText((info.get("notes") or "")[:600])
         auto = updater.can_self_update() and info.get("url")
-        go = box.addButton("Installer maintenant" if auto else "Ouvrir la page de téléchargement",
+        go = box.addButton(tr("Installer maintenant") if auto else tr("Ouvrir la page de téléchargement"),
                            QMessageBox.AcceptRole)
-        box.addButton("Plus tard", QMessageBox.RejectRole)
+        box.addButton(tr("Plus tard"), QMessageBox.RejectRole)
         box.exec()
         if box.clickedButton() is not go:
             return
         if not auto:
             QDesktopServices.openUrl(QUrl(info.get("page") or updater.PAGE))
             return
-        self._progress = QProgressDialog("Téléchargement de la nouvelle version…", None, 0, 100, self)
+        self._progress = QProgressDialog(tr("Téléchargement de la nouvelle version…"), None, 0, 100, self)
         self._progress.setWindowTitle(APP_NAME)
         self._progress.setWindowModality(Qt.WindowModal)
         self._progress.show()
@@ -570,7 +594,7 @@ class MainWindow(QMainWindow):
         if getattr(self, "_progress", None):
             self._progress.close()
         if isinstance(res, Exception):
-            QMessageBox.warning(self, APP_NAME, f"La mise à jour a échoué :\n{res}")
+            QMessageBox.warning(self, APP_NAME, tr("La mise à jour a échoué :\n{v}", v=res))
             return
         self._save_options()
         updater.install_and_restart(res)
@@ -624,10 +648,82 @@ illisible). Le numéro de ligne correspond à celui du fichier CSV ouvert dans u
 <p>Cliquez enfin sur <b>Convertir et enregistrer l'ADIF</b>, puis importez le fichier .adi dans votre logiciel
 de trafic.</p>
 
-<h3>Mises à jour</h3>
-<p>Au démarrage, le logiciel vérifie s'il existe une nouvelle version et propose de l'installer
+<h3>Langue et mises à jour</h3>
+<p>Le menu <b>Langue</b> permet de choisir le français ou l'anglais. Au démarrage, le logiciel vérifie s'il existe une nouvelle version et propose de l'installer
 (menu Aide → Rechercher une mise à jour).</p>
 """
+
+
+HELP_HTML_EN = """
+<h2>JCF CSV2ADIF — user guide</h2>
+<p>This program turns a <b>CSV</b> file (a table exported from Excel or LibreOffice, a hand-typed logbook or
+an export from another program) into an <b>ADIF</b> file (.adi), the exchange format understood by every amateur
+radio logging program (JCFLog, Log4OM, QLog…) and by LoTW, eQSL, Club Log and QRZ.com.</p>
+
+<h3>1. Open the CSV file</h3>
+<p>Click <b>Open a CSV file</b> or drop the file onto the window. The separator (semicolon, comma, tab) and the
+character encoding are detected automatically; you can force them if the preview looks wrong. If your file has no
+title line, untick <i>1st line = column titles</i>.</p>
+<p><b>From Excel or LibreOffice:</b> File → Save as → type <i>CSV</i>.</p>
+
+<h3>2. Check the column mapping</h3>
+<p>For each CSV column, the program suggests the matching ADIF field from its title (Call → CALL, Date →
+QSO_DATE, Time → TIME_ON, Frequency → FREQ…), in English or French. Correct it with the drop-down list if needed,
+or choose <i>— do not convert —</i>. You can also type the name of any other ADIF field.</p>
+<ul>
+<li><b>Required:</b> callsign (CALL), date (QSO_DATE) and time (TIME_ON) — or a single <i>DATE + HEURE</i>
+column when both are together (“2026-12-07 20:30”).</li>
+<li><b>Recommended:</b> band (BAND) or frequency (FREQ), and mode (MODE).</li>
+</ul>
+<p>The mapping is remembered: the next time a file with the same columns is opened, it is reused as is.</p>
+
+<h3>3. Settings</h3>
+<ul>
+<li><b>Date format:</b> in automatic mode, 07/12/2026 is read as 7 December (European order). Choose
+MM/DD/YYYY for a US file. Also recognised: 2026-12-07, 20261207, 7 Dec 2026, Excel dates.</li>
+<li><b>Times:</b> ADIF is always in UTC. If your log uses French local time, choose <i>French local time</i>:
+1 hour (winter) or 2 hours (summer) are subtracted, changing the date if needed.</li>
+<li><b>Frequencies:</b> in automatic mode, 14.074 = MHz, 14074 = kHz, 14074000 = Hz. The band is computed from
+the frequency when it is missing.</li>
+<li><b>Modes:</b> USB/LSB become SSB + submode, FT4 becomes MFSK/FT4, PSK31 becomes PSK/PSK31, C4FM and DMR become
+DIGITALVOICE, as the ADIF standard requires.</li>
+<li><b>Remove accents:</b> recommended, some sites (LoTW, eQSL) reject accented characters.</li>
+<li><b>Fixed values:</b> added to every QSO whose column is empty — for example your callsign
+(STATION_CALLSIGN), your locator (MY_GRIDSQUARE), your power (TX_PWR) or a POTA reference (MY_POTA_REF).
+Leave the value empty to add nothing.</li>
+</ul>
+
+<h3>4. Check the preview and save</h3>
+<p>Each CSV line is shown with its status: <b>ready</b> (white), <b>check</b> (orange: for example band not
+matching the frequency, mode missing) or <b>skipped</b> (red: callsign, date or time missing or unreadable). The
+line number is the one shown when the CSV is opened in a spreadsheet, for easy correction.</p>
+<p>Finally click <b>Convert and save the ADIF</b>, then import the .adi file into your logging program.</p>
+
+<h3>Language and updates</h3>
+<p>The <b>Language</b> menu switches between English and French. At startup, the program checks for a new
+version and offers to install it (Help → Check for updates).</p>
+"""
+
+
+def force_light_theme(app):
+    """Couleurs claires lisibles même quand Windows est en mode sombre (sinon texte blanc sur fond clair)."""
+    try:
+        app.styleHints().setColorScheme(Qt.ColorScheme.Light)          # Qt 6.8 et plus
+    except Exception:  # noqa: BLE001
+        pass
+    pal = QPalette()
+    dark, light = QColor("#1b1b1b"), QColor("#ffffff")
+    for role, color in ((QPalette.Window, QColor("#f3f6fa")), (QPalette.WindowText, dark),
+                        (QPalette.Base, light), (QPalette.AlternateBase, QColor("#eef3f9")),
+                        (QPalette.Text, dark), (QPalette.Button, QColor("#e9eef5")), (QPalette.ButtonText, dark),
+                        (QPalette.ToolTipBase, QColor("#ffffe1")), (QPalette.ToolTipText, dark),
+                        (QPalette.PlaceholderText, QColor("#777777")), (QPalette.BrightText, QColor("#c00000")),
+                        (QPalette.Highlight, QColor(BLUE)), (QPalette.HighlightedText, light),
+                        (QPalette.Link, QColor(BLUE)), (QPalette.LinkVisited, QColor("#5b3fa8"))):
+        pal.setColor(role, color)
+    for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+        pal.setColor(QPalette.Disabled, role, QColor("#9a9a9a"))
+    app.setPalette(pal)
 
 
 def main():
@@ -635,12 +731,16 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setStyle("Fusion")
+    force_light_theme(app)
     app.setStyleSheet(STYLE)
+    cfg = Config()
+    i18n.set_lang(cfg.get("lang") or i18n.system_lang())
     if ICON.exists():
         app.setWindowIcon(QIcon(str(ICON)))
     start = next((a for a in sys.argv[1:] if not a.startswith("-") and os.path.isfile(a)), None)
     w = MainWindow(start)
     w.show()
+    app.main_window = w
     if "--test-start" in sys.argv:          # vérification automatique de la compilation
         QTimer.singleShot(3000, app.quit)
     return app.exec()

@@ -1,12 +1,11 @@
-## JCF CSV2ADIF 1.0.0 — première version
+## JCF CSV2ADIF 1.1.0
 
-- Conversion d'un fichier CSV (Excel, LibreOffice, carnet saisi à la main, export d'un autre logiciel) en fichier ADIF 3.1.4.
-- Séparateur (; , tabulation) et encodage des accents reconnus automatiquement.
-- Correspondance automatique des colonnes d'après leurs titres (français et anglais), modifiable et mémorisée.
-- Dates et heures dans presque tous les formats ; conversion de l'heure française en UTC.
-- Fréquences en MHz, kHz ou Hz ; bande calculée depuis la fréquence ; modes normalisés (USB → SSB/USB, FT4 → MFSK/FT4…).
-- Valeurs fixes (mon indicatif, mon locator, puissance, référence POTA…) ajoutées à chaque QSO.
-- Aperçu coloré : QSO prêts, à vérifier, lignes ignorées avec leur numéro de ligne.
-- Mise à jour automatique depuis GitHub.
+- **Choix de la langue : français ou anglais** (menu « Langue / Language »). Au premier lancement, la langue de Windows est utilisée.
+- **Textes lisibles quand Windows est en mode sombre** (la fenêtre « À propos » et les messages s'affichaient en blanc sur fond clair).
 
-**Téléchargement :** `CSV2ADIF.exe` ci-dessous, à double-cliquer (aucune installation). `exemple.csv` permet d'essayer.
+---
+
+- **Language choice: French or English** (menu “Langue / Language”). On first start, the Windows language is used.
+- **Readable texts when Windows is in dark mode.**
+
+**Téléchargement / Download:** `CSV2ADIF.exe` ci-dessous / below.

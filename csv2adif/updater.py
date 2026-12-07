@@ -18,6 +18,7 @@ import urllib.request
 from PySide6.QtCore import QObject, Signal
 
 from csv2adif import VERSION
+from csv2adif.i18n import tr
 
 REPO = "F4JCF/CSV2ADIF"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -59,7 +60,7 @@ class Updater(QObject):
                                "sha256": (asset.get("digest") or "").replace("sha256:", "") if asset else ""},
                               manual)
         except urllib.error.HTTPError as e:
-            msg = "aucune version n'est encore publiée" if e.code == 404 else f"erreur HTTP {e.code}"
+            msg = tr("aucune version n'est encore publiée") if e.code == 404 else tr("erreur HTTP {v}", v=e.code)
             self.checked.emit(RuntimeError(msg), manual)
         except Exception as e:  # noqa: BLE001
             self.checked.emit(e, manual)
@@ -81,9 +82,9 @@ class Updater(QObject):
                     done += len(chunk)
                     self.progress.emit(done, total)
             if total and done != total:
-                raise RuntimeError("fichier incomplet")
+                raise RuntimeError(tr("fichier incomplet"))
             if info.get("sha256") and h.hexdigest().lower() != info["sha256"].lower():
-                raise RuntimeError("l'empreinte du fichier ne correspond pas : téléchargement corrompu")
+                raise RuntimeError(tr("l'empreinte du fichier ne correspond pas : téléchargement corrompu"))
             self.downloaded.emit(dest)
         except Exception as e:  # noqa: BLE001
             self.downloaded.emit(e)
