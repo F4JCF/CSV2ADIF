@@ -1,0 +1,67 @@
+name: Construction de CSV2ADIF.exe
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dépendances Python
+        run: pip install -r requirements.txt pyinstaller pytest
+
+      - name: Tests de la conversion
+        run: python -m pytest -q tests
+
+      - name: Construction de l'exe
+        shell: pwsh
+        run: ./packaging/build_windows.ps1
+
+      - name: Vérification du lancement
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $p = Start-Process -PassThru -Wait out/CSV2ADIF.exe -ArgumentList "--test-start", "exemples/exemple.csv"
+          if ($p.ExitCode -ne 0) { throw "L'exe s'est arrêté en erreur (code $($p.ExitCode))" }
+          "::notice::CSV2ADIF.exe : $([math]::Round((Get-Item out/CSV2ADIF.exe).Length / 1MB, 1)) Mo, démarrage OK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CSV2ADIF-windows
+          path: out/*
+
+  # Publie une « Release » vX.Y.Z quand le numéro de version change :
+  # c'est elle que le logiciel consulte pour annoncer et installer les mises à jour.
+  release:
+    needs: [windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+          merge-multiple: true
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(python3 -c "import re;print(re.search(r'VERSION = \"(.+?)\"', open('csv2adif/__init__.py').read())[1])")
+          ls -l art
+          if gh release view "v$VER" > /dev/null 2>&1; then
+            echo "La version v$VER est déjà publiée : rien à faire"
+          else
+            gh release create "v$VER" art/* --title "JCF CSV2ADIF $VER" --notes-file NOTES.md
+          fi
