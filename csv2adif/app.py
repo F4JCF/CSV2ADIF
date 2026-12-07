@@ -648,6 +648,11 @@ illisible). Le numéro de ligne correspond à celui du fichier CSV ouvert dans u
 <p>Cliquez enfin sur <b>Convertir et enregistrer l'ADIF</b>, puis importez le fichier .adi dans votre logiciel
 de trafic.</p>
 
+<h3>Sous Linux (Linux Mint, Ubuntu…)</h3>
+<p>Deux possibilités : le fichier <b>CSV2ADIF-x86_64.AppImage</b> (clic droit → Propriétés → Permissions →
+cocher <i>Autoriser l'exécution</i>, puis double-clic), qui se met à jour tout seul ; ou le paquet
+<b>csv2adif_amd64.deb</b> (double-clic pour l'installer), qui ajoute le logiciel au menu des applications.</p>
+
 <h3>Langue et mises à jour</h3>
 <p>Le menu <b>Langue</b> permet de choisir le français ou l'anglais. Au démarrage, le logiciel vérifie s'il existe une nouvelle version et propose de l'installer
 (menu Aide → Rechercher une mise à jour).</p>
@@ -698,6 +703,11 @@ Leave the value empty to add nothing.</li>
 matching the frequency, mode missing) or <b>skipped</b> (red: callsign, date or time missing or unreadable). The
 line number is the one shown when the CSV is opened in a spreadsheet, for easy correction.</p>
 <p>Finally click <b>Convert and save the ADIF</b>, then import the .adi file into your logging program.</p>
+
+<h3>On Linux (Linux Mint, Ubuntu…)</h3>
+<p>Two options: the <b>CSV2ADIF-x86_64.AppImage</b> file (right-click → Properties → Permissions → tick
+<i>Allow executing</i>, then double-click), which updates itself; or the <b>csv2adif_amd64.deb</b> package
+(double-click to install), which adds the program to the applications menu.</p>
 
 <h3>Language and updates</h3>
 <p>The <b>Language</b> menu switches between English and French. At startup, the program checks for a new

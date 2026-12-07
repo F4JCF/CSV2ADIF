@@ -1,4 +1,4 @@
-name: Construction de CSV2ADIF.exe
+name: Construction Windows et Linux
 
 on:
   push:
@@ -42,10 +42,46 @@ jobs:
           name: CSV2ADIF-windows
           path: out/*
 
+  linux:
+    runs-on: ubuntu-22.04   # glibc 2.35 : compatible Linux Mint 21 et 22
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Paquets système
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-cursor0 libegl1 libxkbcommon-x11-0 libfuse2 wget
+
+      - name: Dépendances Python
+        run: pip install -r requirements.txt pyinstaller pytest
+
+      - name: Tests de la conversion
+        run: python -m pytest -q tests
+
+      - name: Construction (AppImage et .deb)
+        run: bash packaging/build_linux.sh
+
+      - name: Vérification du lancement
+        run: |
+          export QT_QPA_PLATFORM=offscreen
+          timeout 60 ./out/CSV2ADIF-x86_64.AppImage --appimage-extract-and-run --test-start exemples/exemple.csv
+          echo "::notice::AppImage : $(du -h out/CSV2ADIF-x86_64.AppImage | cut -f1), démarrage OK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CSV2ADIF-linux
+          path: |
+            out/CSV2ADIF-x86_64.AppImage
+            out/csv2adif_amd64.deb
+
   # Publie une « Release » vX.Y.Z quand le numéro de version change :
   # c'est elle que le logiciel consulte pour annoncer et installer les mises à jour.
   release:
-    needs: [windows]
+    needs: [windows, linux]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -61,7 +97,8 @@ jobs:
           VER=$(python3 -c "import re;print(re.search(r'VERSION = \"(.+?)\"', open('csv2adif/__init__.py').read())[1])")
           ls -l art
           if gh release view "v$VER" > /dev/null 2>&1; then
-            echo "La version v$VER est déjà publiée : rien à faire"
+            echo "La version v$VER est déjà publiée : ajout des fichiers manquants"
+            for f in art/*; do gh release upload "v$VER" "$f" 2>/dev/null || true; done
           else
             gh release create "v$VER" art/* --title "JCF CSV2ADIF $VER" --notes-file NOTES.md
           fi

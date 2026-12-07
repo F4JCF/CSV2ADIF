@@ -25,6 +25,7 @@ API = f"https://api.github.com/repos/{REPO}/releases/latest"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 HEADERS = {"User-Agent": f"CSV2ADIF/{VERSION}", "Accept": "application/vnd.github+json"}
 EXE_ASSET = "CSV2ADIF.exe"
+APPIMAGE_ASSET = "CSV2ADIF-x86_64.AppImage"
 
 
 def parse_version(v):
@@ -35,8 +36,28 @@ def is_newer(remote, local=VERSION):
     return parse_version(remote) > parse_version(local)
 
 
+def appimage_path():
+    """Chemin de l'AppImage en cours d'exécution (Linux), ou ""."""
+    p = os.environ.get("APPIMAGE", "")
+    return p if p and os.path.isfile(p) else ""
+
+
+def install_kind():
+    """'exe' (Windows), 'appimage' (Linux) ou '' (paquet .deb ou sources : mise à jour par la page web)."""
+    if not getattr(sys, "frozen", False):
+        return ""
+    if sys.platform == "win32":
+        return "exe"
+    p = appimage_path()
+    return "appimage" if p and os.access(os.path.dirname(p), os.W_OK) else ""
+
+
 def can_self_update():
-    return getattr(sys, "frozen", False) and sys.platform == "win32"
+    return bool(install_kind())
+
+
+def wanted_asset():
+    return {"exe": EXE_ASSET, "appimage": APPIMAGE_ASSET}.get(install_kind())
 
 
 class Updater(QObject):
@@ -52,7 +73,8 @@ class Updater(QObject):
             req = urllib.request.Request(API, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=15) as r:
                 rel = json.loads(r.read().decode("utf-8"))
-            asset = next((a for a in rel.get("assets", []) if a.get("name") == EXE_ASSET), None)
+            name = wanted_asset()
+            asset = next((a for a in rel.get("assets", []) if a.get("name") == name), None) if name else None
             self.checked.emit({"version": rel.get("tag_name", "").lstrip("v"), "title": rel.get("name") or "",
                                "notes": rel.get("body") or "", "page": rel.get("html_url") or PAGE,
                                "url": asset and asset.get("browser_download_url"),
@@ -70,7 +92,10 @@ class Updater(QObject):
 
     def _download(self, info):
         try:
-            dest = os.path.join(tempfile.gettempdir(), f"CSV2ADIF_{info['version']}.exe")
+            if install_kind() == "appimage":
+                dest = os.path.join(os.path.dirname(appimage_path()), f".CSV2ADIF_{info['version']}.part")
+            else:
+                dest = os.path.join(tempfile.gettempdir(), f"CSV2ADIF_{info['version']}.exe")
             req = urllib.request.Request(info["url"], headers={"User-Agent": HEADERS["User-Agent"]})
             h = hashlib.sha256()
             with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as f:
@@ -98,7 +123,14 @@ def _clean_env():
 
 
 def install_and_restart(new_file):
-    """Script qui attend la fermeture du logiciel, remplace l'exe et le relance."""
+    """Script qui attend la fermeture du logiciel, remplace l'exe (ou l'AppImage) et le relance."""
+    if install_kind() == "appimage":
+        target = appimage_path()
+        os.chmod(new_file, 0o755)
+        script = (f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 0.5; done\n"
+                  f'mv -f "{new_file}" "{target}" && chmod +x "{target}"\nexec "{target}"')
+        subprocess.Popen(["sh", "-c", script], env=_clean_env(), start_new_session=True, close_fds=True)
+        return
     exe = sys.executable
     image = os.path.basename(exe)
     bat = os.path.join(tempfile.gettempdir(), "csv2adif_maj.bat")

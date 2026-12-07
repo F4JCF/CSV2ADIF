@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=JCF CSV2ADIF
+GenericName=CSV to ADIF converter
+GenericName[fr]=Convertisseur CSV vers ADIF
+Comment=Convert CSV logbooks into ADIF files
+Comment[fr]=Convertir un carnet de trafic CSV en fichier ADIF
+Exec=csv2adif %f
+Icon=csv2adif
+Terminal=false
+MimeType=text/csv;
+Categories=HamRadio;Utility;
+Keywords=radioamateur;ham;adif;csv;log;carnet;
